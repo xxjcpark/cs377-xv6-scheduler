@@ -82,6 +82,7 @@ usertrap(void)
     kexit(-1);
 
   // give up the CPU if this is a timer interrupt.
+  // only give up CPU if the scheduler allow for it (only round)
   if (which_dev == 2 && SCHED == ROUND)
     yield();
 

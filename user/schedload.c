@@ -68,6 +68,7 @@ main(int argc, char *argv[])
     }
     else {
       job_to_pids[i] = pid;
+      etr(0);
     }
   }
 
