@@ -438,6 +438,70 @@ kwait(uint64 addr, uint64 statsaddr)
   }
 }
 
+
+
+static void
+sjf(struct cpu *c)
+{
+  struct proc *p;
+  struct proc *shortest;
+  c->proc = 0;
+
+  for(;;) {
+    intr_on();
+    intr_off();
+
+    shortest = 0;
+    for(p = proc; p < &proc[NPROC]; p++) {
+      acquire(&p->lock);
+      if(p->state == RUNNABLE) {
+        if(!shortest)
+          shortest = p;
+        else {
+          int p_time_left = p->etr - p->stats.run_time;
+          int shortest_time_left = shortest->etr - shortest->stats.run_time;
+          if(p_time_left < shortest_time_left)
+            shortest = p;
+          else if(p_time_left == shortest_time_left)
+            shortest = (shortest->stats.arrival < p->stats.arrival) ?
+              shortest : p;
+        }
+      }
+      release(&p->lock);
+    }
+
+    if(shortest) {
+      acquire(&shortest->lock);
+      if(shortest->state != RUNNABLE) {
+        release(&shortest->lock);
+        continue;
+      }
+        
+      shortest->stats.wait_time += ticks - shortest->last_change;
+      shortest->last_change = ticks;
+      if (shortest->stats.first_run == (uint)-1)
+        shortest->stats.first_run = ticks;
+
+      shortest->state = RUNNING;
+      c->proc = shortest;
+      swtch(&c->context, &shortest->context);
+
+      // Don't re-enable interrupts on release.
+      mycpu()->intena = 0;
+
+      // Process is done running for now.
+      // It should have changed its p->state before coming back.
+      c->proc = 0;
+      release(&shortest->lock);
+    }
+
+    if (!shortest) {
+      // nothing to run; stop running on this core until an interrupt.
+      asm volatile("wfi");
+    }
+  }
+}
+
 static void
 fifo(struct cpu *c)
 {
@@ -449,7 +513,6 @@ fifo(struct cpu *c)
     intr_on();
     intr_off();
 
-    int found = 0;
     first = 0;
     for(p = proc; p < &proc[NPROC]; p++) {
       acquire(&p->lock);
@@ -482,11 +545,10 @@ fifo(struct cpu *c)
       // Process is done running for now.
       // It should have changed its p->state before coming back.
       c->proc = 0;
-      found = 1;
       release(&first->lock);
     }
 
-    if (found == 0) {
+    if (!first) {
       // nothing to run; stop running on this core until an interrupt.
       asm volatile("wfi");
     }
