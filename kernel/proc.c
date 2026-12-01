@@ -441,7 +441,12 @@ kwait(uint64 addr, uint64 statsaddr)
 }
 
 
-
+// Shortest job first scheduler 
+// each time it goes to start a
+// new process, it chooses the process
+// with the shortest job
+// this info is stored in a processes
+// etr or estimated time to run field
 static void
 sjf(struct cpu *c)
 {
@@ -498,6 +503,11 @@ sjf(struct cpu *c)
   }
 }
 
+// First in first out schedule
+// whenever it looks for a runnable process
+// it takes the one that arrives earliest
+// do to a strict < comparison, position in the proc table
+// determines which process runs for same arrival times 
 static void
 fifo(struct cpu *c)
 {
