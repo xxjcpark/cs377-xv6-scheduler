@@ -212,8 +212,11 @@ def run_schedload(sched, jobs, timeout=120):
     # jobs: list of (arrival ticks, work units)
     os.environ["CPUS"] = "1"
     os.environ["SCHED"] = sched
-    run(["make", "clean"], check=True) 
-    q = QEMU(True)
+    run(["make", "clean"], check=True,
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    run(["make", "kernel/kernel", "fs.img"], check=True,
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    q = QEMU()
     argv = " ".join(f"{a} {w}" for a,w in jobs)
     q.cmd(f"schedload {argv}\n")
     q.monitor(r'.*schedload done', timeout=timeout)

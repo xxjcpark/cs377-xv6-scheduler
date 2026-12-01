@@ -28,6 +28,7 @@ main(int argc, char *argv[])
 
   struct procstat stats[MAXCHILDREN];
   struct job jobs[MAXCHILDREN];
+  int job_to_pids[MAXCHILDREN];
 
   for (int i = 0; i < numchildren; i++) {
     struct job j;
@@ -65,6 +66,9 @@ main(int argc, char *argv[])
       (void)x;
       exit(0);
     }
+    else {
+      job_to_pids[i] = pid;
+    }
   }
 
   for (int i = 0; i < numchildren; i++) {
@@ -83,6 +87,15 @@ main(int argc, char *argv[])
     "pid,arrival,first_run,completion,wait_time,run_time,turnaround,response\n");
   for (int i = 0; i < numchildren; i++) {
     struct procstat *s = &stats[i];
+    int job_id = -1;
+    for(int j = 0; j < numchildren; j++) {
+      if(job_to_pids[j] == s->pid) {
+        job_id = j;
+        break;
+      }
+    }
+    s->wait_time += s->arrival - (start + jobs[job_id].arrival);
+    s->arrival = start + jobs[job_id].arrival;
     uint turnaround = s->completion - s->arrival;
     uint response = s->first_run - s->arrival;
     total_turnaround += turnaround;
