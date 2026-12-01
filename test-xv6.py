@@ -233,9 +233,11 @@ def run_schedload(sched, jobs, timeout=120):
     return ind_stats, total_stats
 
 WORKLOADS = [
+    ("same arrival", [(0, 1), (0, 2), (0, 3), (0, 4), (0, 5)]),
     ("staggered", [(0, 3), (5, 1), (10, 1)]),
     ("long-first", [(0, 5), (1, 1), (2, 1)]),
-    ("short-first", [(0, 1), (2, 3), (7, 5)])
+    ("short-first", [(0, 1), (2, 3), (7, 5)]),
+    ("same arrivals", [(0, 3), (0, 7), (5, 6), (5, 7), (12, 2)]),
 ]
 
 
