@@ -12,3 +12,6 @@
 #define FSSIZE      2000              // size of file system in blocks
 #define MAXPATH     128               // maximum file path name
 #define USERSTACK   1                 // user stack pages
+#define ROUND       1                 // default scheduler aglorithm
+#define FIFO        2                 // set scheduler to FIFO
+#define SJF         3                 // set scheduler to SJF
