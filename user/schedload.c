@@ -52,6 +52,7 @@ main(int argc, char *argv[])
     while (uptime() < start + jobs[i].arrival) {
       pause(1);
     }
+    etr(jobs[i].workload / WORK);
     int pid = fork();
     if (pid < 0) {
       printf("schedload: fork failed\n");

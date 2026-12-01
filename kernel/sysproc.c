@@ -119,3 +119,13 @@ sys_uptime(void)
   release(&tickslock);
   return xticks;
 }
+
+// sets estimated run time for sjf algo
+uint64
+sys_etr(void)
+{
+  int etr;
+  argint(0, &etr);
+  myproc()->etr = etr;
+  return etr;
+}

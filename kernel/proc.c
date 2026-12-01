@@ -134,6 +134,7 @@ found:
   p->stats.run_time = 0;
   p->stats.completion = 0;
   p->last_change = ticks;
+  p->etr = 0;
 
   // Allocate a trapframe page.
   if ((p->trapframe = (struct trapframe *)kalloc()) == 0) {
@@ -284,6 +285,7 @@ kfork(void)
     return -1;
   }
   np->sz = p->sz;
+  np->etr = p->etr;
 
   // copy saved user registers.
   *(np->trapframe) = *(p->trapframe);
@@ -455,17 +457,11 @@ sjf(struct cpu *c)
     for(p = proc; p < &proc[NPROC]; p++) {
       acquire(&p->lock);
       if(p->state == RUNNABLE) {
-        if(!shortest)
+        if(!shortest || p->etr < shortest->etr)
           shortest = p;
-        else {
-          int p_time_left = p->etr - p->stats.run_time;
-          int shortest_time_left = shortest->etr - shortest->stats.run_time;
-          if(p_time_left < shortest_time_left)
-            shortest = p;
-          else if(p_time_left == shortest_time_left)
-            shortest = (shortest->stats.arrival < p->stats.arrival) ?
-              shortest : p;
-        }
+        else if(p->etr == shortest->etr)
+          shortest = (shortest->stats.arrival < p->stats.arrival) ?
+            shortest : p;
       }
       release(&p->lock);
     }

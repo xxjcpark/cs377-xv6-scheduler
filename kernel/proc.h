@@ -91,7 +91,7 @@ struct proc {
   int xstate;           // Exit status to be returned to parent's wait
   int pid;              // Process ID
   struct procstat stats;
-  int etr;              // Estimated time to run (in ticks)
+  int etr;              // Estimated time to run 
   uint last_change; // Time when process last changed states
 
   // wait_lock must be held when using this:
