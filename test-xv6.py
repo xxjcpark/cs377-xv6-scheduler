@@ -208,9 +208,11 @@ def test_usertests(test=""):
     q.stop()
 
 
-def run_schedload(jobs, timeout=120):
+def run_schedload(sched, jobs, timeout=120):
     # jobs: list of (arrival ticks, work units)
     os.environ["CPUS"] = "1"
+    os.environ["SCHED"] = sched
+    run(["make", "clean"], check=True) 
     q = QEMU(True)
     argv = " ".join(f"{a} {w}" for a,w in jobs)
     q.cmd(f"schedload {argv}\n")
@@ -227,9 +229,10 @@ def run_schedload(jobs, timeout=120):
         sys.exit(1)
     return ind_stats, total_stats
 
-FIFO_WORKLOADS = [
-    ("staggered", [(0, 3), (5, 1), (10, 1)], [0, 1, 2]),
-    ("long-first", [(0, 5), (1, 1), (2, 1)], [0, 1, 2]),
+WORKLOADS = [
+    ("staggered", [(0, 3), (5, 1), (10, 1)]),
+    ("long-first", [(0, 5), (1, 1), (2, 1)]),
+    ("short-first", [(0, 1), (2, 3), (7, 5)])
 ]
 
 
@@ -238,21 +241,27 @@ def check(cond, msg):
         print("FAIL:", msg)
         sys.exit(1)
 
-def run_workloads(name, workloads):
-    for wname, jobs, expected in workloads:
-        print(f"{name} {wname}:\n")
-        ind_stats, total_stats = run_schedload(jobs)
-        print(ind_stats)
-        print("\n")
-        print(total_stats)
-        check(True, "placeholder")
-        print("OK")
+def run_workloads(workloads):
+    SCHED = ["ROUND", "FIFO", "SJF"]
+    for wname, jobs in workloads:
+        stats = {}
+        for sched in SCHED:
+            ind_stats, total_stats = run_schedload(sched, jobs)
+            stats[sched] = total_stats[0]
+        print(f"{wname:<16}" +
+            "".join(f"{sched:>8}" for sched in SCHED) + 
+            f"{"best":>8}{"worst":>8}")
+        for stat in stats["ROUND"]:
+            best = min(SCHED, key = lambda s: stats[s][stat])
+            worst = max(SCHED, key = lambda s: stats[s][stat])
+            print(f"{stat:<16}" +
+                "".join(f"{stats[sched][stat]:>8}" for sched in SCHED) +
+                f"{best:>8}{worst:>8}")
+            
+            
+def test_sched():
+    run_workloads(WORKLOADS)
 
-def test_sched_fifo():
-    run_workloads("fifo", FIFO_WORKLOADS)
-
-# def test_sched_sjf():
-    # run_workloads("sjf", SJF_WORKLOADS)
 
 def main():
     print(args)
