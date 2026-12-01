@@ -17,6 +17,9 @@ struct spinlock pid_lock;
 
 extern void forkret(void);
 static void freeproc(struct proc *p);
+static void round_robin(struct cpu *c) __attribute__((noreturn));
+static void fifo(struct cpu *c) __attribute__((noreturn));
+static void sjf(struct cpu *c) __attribute__((noreturn));
 
 extern char trampoline[]; // trampoline.S
 
@@ -435,19 +438,65 @@ kwait(uint64 addr, uint64 statsaddr)
   }
 }
 
-// Per-CPU process scheduler.
-// Each CPU calls scheduler() after setting itself up.
-// Scheduler never returns.  It loops, doing:
-//  - choose a process to run.
-//  - swtch to start running that process.
-//  - eventually that process transfers control
-//    via swtch back to the scheduler.
-void
-scheduler(void)
+static void
+fifo(struct cpu *c)
 {
   struct proc *p;
-  struct cpu *c = mycpu();
+  struct proc *first;
+  c->proc = 0;
 
+  for(;;) {
+    intr_on();
+    intr_off();
+
+    int found = 0;
+    first = 0;
+    for(p = proc; p < &proc[NPROC]; p++) {
+      acquire(&p->lock);
+      if(p->state == RUNNABLE) {
+        if(!first || p->stats.arrival < first->stats.arrival) 
+          first = p;
+      }
+      release(&p->lock);
+    }
+
+    if(first) {
+      acquire(&first->lock);
+      if(first->state != RUNNABLE) {
+        release(&first->lock);
+        continue;
+      }
+        
+      first->stats.wait_time += ticks - first->last_change;
+      first->last_change = ticks;
+      if (first->stats.first_run == (uint)-1)
+        first->stats.first_run = ticks;
+
+      first->state = RUNNING;
+      c->proc = first;
+      swtch(&c->context, &first->context);
+
+      // Don't re-enable interrupts on release.
+      mycpu()->intena = 0;
+
+      // Process is done running for now.
+      // It should have changed its p->state before coming back.
+      c->proc = 0;
+      found = 1;
+      release(&first->lock);
+    }
+
+    if (found == 0) {
+      // nothing to run; stop running on this core until an interrupt.
+      asm volatile("wfi");
+    }
+  }
+}
+
+static void
+round_robin(struct cpu *c)
+{
+  struct proc *p;
   c->proc = 0;
   for (;;) {
     // The most recent process to run may have had interrupts
@@ -493,6 +542,34 @@ scheduler(void)
     }
   }
 }
+
+// Per-CPU process scheduler.
+// Each CPU calls scheduler() after setting itself up.
+// Scheduler never returns.  It loops, doing:
+//  - choose a process to run.
+//  - swtch to start running that process.
+//  - eventually that process transfers control
+//    via swtch back to the scheduler.
+void
+scheduler(void)
+{
+  struct cpu *c = mycpu();
+  switch (SCHED) {
+    case ROUND:
+      round_robin(c);
+      break;
+    case FIFO:
+      fifo(c);
+      break;
+    case SJF:
+      sjf(c);
+      break;
+    default:
+      round_robin(c);
+  }
+}
+
+
 
 // Switch to scheduler.  Must hold only p->lock
 // and have changed proc->state. Saves and restores
