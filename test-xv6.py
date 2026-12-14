@@ -8,7 +8,8 @@
 # ./test-xv6.py crash  (runs the crash tests)
 # ./test-xv6.py log (runs the log crash test)
 
-import argparse, os, inspect, re, signal, subprocess, sys, time, csv
+import argparse, os, inspect, re, signal, subprocess, sys, time, csv, random
+from itertools import accumulate
 from subprocess import run
 
 sys.stdout.reconfigure(line_buffering=True)
@@ -208,8 +209,7 @@ def test_usertests(test=""):
     q.stop()
 
 
-def run_schedload(sched, jobs, timeout=120):
-    # jobs: list of (arrival ticks, work units)
+def build_sched(sched):
     os.environ["CPUS"] = "1"
     os.environ["SCHED"] = sched
     os.environ["QEMUEXTRA"] = "-icount shift=0"
@@ -217,6 +217,9 @@ def run_schedload(sched, jobs, timeout=120):
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     run(["make", "kernel/kernel", "fs.img"], check=True,
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+def run_schedload(jobs, timeout=120):
+    # jobs: list of (arrival ticks, work units)
     q = QEMU()
     argv = " ".join(f"{a} {w}" for a,w in jobs)
     q.cmd(f"schedload {argv}\n")
@@ -243,6 +246,19 @@ WORKLOADS = [
     ("stream", [(0, 2), (1, 10)] + [(3 + 5 * k, 2) for k in range(13)]),
 ]
 
+N_TRIALS = 20
+BASE_SEED = 0
+
+def make_trials():
+    trials = []
+    for trial in range(N_TRIALS):
+        seed = BASE_SEED + trial
+        rng = random.Random(seed)
+        trials.append((trial, seed, "batch", rng.sample(WORKLOADS[0][1], 5)))
+        trials.append((trial, seed, "stream", WORKLOADS[1][1][:2] +
+                       [(a, 2) for a in accumulate([rng.randint(5, 9) for _ in range(12)], initial=3)]))
+    return trials
+
 
 def check(cond, msg):
     if not cond:
@@ -252,34 +268,25 @@ def check(cond, msg):
 FIELDS = ["trial", "seed", "workload", "sched", "job_id", "arrival", "work",
           "wait_time", "run_time", "turnaround", "response"]
 
-def run_workloads(workloads, writer):
+def run_workloads(trials, writer):
     SCHED = ["ROUND", "FIFO", "SJF"]
-    for wname, jobs in workloads:
-        stats = {}
-        for sched in SCHED:
-            ind_stats, total_stats = run_schedload(sched, jobs)
-            stats[sched] = total_stats[0]
+    for sched in SCHED:
+        build_sched(sched)
+        for trial, seed, wname, jobs in trials:
+            print(f"[{sched} {trial + 1}/{N_TRIALS} {wname}]")
+            ind_stats, _ = run_schedload(jobs)
             for row in ind_stats:
                 arrival, work = jobs[row["job_id"]]
                 check(row["work"] == work, f"{wname} {sched} job {row["job_id"]} work mismatch")
-                writer.writerow({**row, "trial": 0, "seed": None, "workload": wname,
+                writer.writerow({**row, "trial": trial, "seed": seed, "workload": wname,
                                  "sched": sched, "arrival": arrival})
-        print(f"{wname:<16}" +
-            "".join(f"{sched:>8}" for sched in SCHED) + 
-            f"{"best":>8}{"worst":>8}")
-        for stat in stats["ROUND"]:
-            best = min(SCHED, key = lambda s: stats[s][stat])
-            worst = max(SCHED, key = lambda s: stats[s][stat])
-            print(f"{stat:<16}" +
-                "".join(f"{stats[sched][stat]:>8}" for sched in SCHED) +
-                f"{best:>8}{worst:>8}")
-            
-            
+
+
 def test_sched():
     with open("sched-results.csv", "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=FIELDS, extrasaction="ignore")
         writer.writeheader()
-        run_workloads(WORKLOADS, writer)
+        run_workloads(make_trials(), writer)
 
 
 def main():
