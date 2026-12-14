@@ -11,3 +11,5 @@ _*
 .gdbinit
 TAGS
 sched-results.csv
+*.png
+*.csv
