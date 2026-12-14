@@ -212,6 +212,7 @@ def run_schedload(sched, jobs, timeout=120):
     # jobs: list of (arrival ticks, work units)
     os.environ["CPUS"] = "1"
     os.environ["SCHED"] = sched
+    os.environ["QEMUEXTRA"] = "-icount shift=0"
     run(["make", "clean"], check=True,
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     run(["make", "kernel/kernel", "fs.img"], check=True,
@@ -230,14 +231,16 @@ def run_schedload(sched, jobs, timeout=120):
     if len(ind_stats) != len(jobs):
         print("FAIL: expected", len(jobs), "STATS lines, got", len(ind_stats))
         sys.exit(1)
+    for row in ind_stats:
+        if jobs[row["job_id"]][1] != row["work"]:
+            print("FAIL: job", row["job_id"], "expected work", jobs[row["job_id"]][1], "got", row["work"])
+            sys.exit(1)
     return ind_stats, total_stats
 
 WORKLOADS = [
-    ("same arrival", [(0, 1), (0, 2), (0, 3), (0, 4), (0, 5)]),
-    ("staggered", [(0, 3), (5, 1), (10, 1)]),
-    ("long-first", [(0, 5), (1, 1), (2, 1)]),
-    ("short-first", [(0, 1), (2, 3), (7, 5)]),
-    ("same arrivals", [(0, 3), (0, 7), (5, 6), (5, 7), (12, 2)]),
+    # ("tick time test", [(0,1)])
+    ("batch", [(0, 6), (0, 2), (0, 10), (0, 4), (0, 8)]),
+    ("stream", [(0, 2), (1, 10)] + [(3 + 5 * k, 2) for k in range(13)]),
 ]
 
 
@@ -246,13 +249,21 @@ def check(cond, msg):
         print("FAIL:", msg)
         sys.exit(1)
 
-def run_workloads(workloads):
+FIELDS = ["trial", "seed", "workload", "sched", "job_id", "arrival", "work",
+          "wait_time", "run_time", "turnaround", "response"]
+
+def run_workloads(workloads, writer):
     SCHED = ["ROUND", "FIFO", "SJF"]
     for wname, jobs in workloads:
         stats = {}
         for sched in SCHED:
             ind_stats, total_stats = run_schedload(sched, jobs)
             stats[sched] = total_stats[0]
+            for row in ind_stats:
+                arrival, work = jobs[row["job_id"]]
+                check(row["work"] == work, f"{wname} {sched} job {row["job_id"]} work mismatch")
+                writer.writerow({**row, "trial": 0, "seed": None, "workload": wname,
+                                 "sched": sched, "arrival": arrival})
         print(f"{wname:<16}" +
             "".join(f"{sched:>8}" for sched in SCHED) + 
             f"{"best":>8}{"worst":>8}")
@@ -265,7 +276,10 @@ def run_workloads(workloads):
             
             
 def test_sched():
-    run_workloads(WORKLOADS)
+    with open("sched-results.csv", "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=FIELDS, extrasaction="ignore")
+        writer.writeheader()
+        run_workloads(WORKLOADS, writer)
 
 
 def main():

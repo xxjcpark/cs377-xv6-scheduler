@@ -7,6 +7,7 @@
 #define WORK        100000000ULL
 
 struct job {
+  int id;
   int arrival;
   uint64 workload;
 };
@@ -32,6 +33,7 @@ main(int argc, char *argv[])
 
   for (int i = 0; i < numchildren; i++) {
     struct job j;
+    j.id = i;
     j.arrival = atoi(argv[1 + 2 * i]);
     j.workload = atoi(argv[2 + 2 * i]) * WORK;
     jobs[i] = j;
@@ -85,7 +87,7 @@ main(int argc, char *argv[])
   uint total_turnaround = 0, total_response = 0, total_wait_time = 0;
   printf("BEGIN_STATS_IND\n");
   printf(
-    "pid,arrival,first_run,completion,wait_time,run_time,turnaround,response\n");
+    "job_id,pid,work,arrival,first_run,completion,wait_time,run_time,turnaround,response\n");
   for (int i = 0; i < numchildren; i++) {
     struct procstat *s = &stats[i];
     int job_id = -1;
@@ -95,6 +97,10 @@ main(int argc, char *argv[])
         break;
       }
     }
+    if (job_id == -1) {
+      printf("No job was matched with that pid\n");
+      exit(1);
+    }
     s->wait_time += s->arrival - (start + jobs[job_id].arrival);
     s->arrival = start + jobs[job_id].arrival;
     uint turnaround = s->completion - s->arrival;
@@ -102,7 +108,7 @@ main(int argc, char *argv[])
     total_turnaround += turnaround;
     total_response += response;
     total_wait_time += s->wait_time;
-    printf("%d,%d,%d,%d,%d,%d,%d,%d\n", s->pid, s->arrival, s->first_run,
+    printf("%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n", jobs[job_id].id, s->pid, (int)(jobs[job_id].workload / WORK), s->arrival, s->first_run,
            s->completion, s->wait_time, s->run_time, turnaround, response);
   }
   printf("END_STATS_IND\n");
